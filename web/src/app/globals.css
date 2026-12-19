@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #09090b;
+  --bg-surface: #111114;
+  --bg-surface-hover: #18181d;
+  --border-subtle: #242429;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: #f4f4f5;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

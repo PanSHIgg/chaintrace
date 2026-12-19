@@ -1,0 +1,169 @@
+server:
+  http_addr: ":8080"
+  log_level: "info"
+
+postgres:
+  dsn: "postgres://indexer:indexer_dev_password@localhost:5432/evm_sec_indexer?sslmode=disable"
+  max_conns: 20
+
+clickhouse:
+  addr: "localhost:9000"
+  database: "evm_sec"
+  username: "indexer"
+  password: "indexer_dev_password"
+  batch_size: 2000
+  flush_interval_ms: 2000
+
+kafka:
+  brokers:
+    - "localhost:19092"
+  topic_prefix: "evm"
+  consumer_group: "evm-sec-indexer"
+
+redis:
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+  watch_channel: "evm:watched_addresses:reload"
+
+minio:
+  enabled: true
+  endpoint: "localhost:9002"
+  access_key: "indexer"
+  secret_key: "indexer_dev_password"
+  bucket: "evm-raw-archive"
+  use_ssl: false
+  archive_block_window: 100
+
+monitor:
+  default_webhook_url: ""
+  large_transfer_eth_threshold: "10000000000000000000" # 10 native units (wei)
+
+chains:
+  # L1 #1: Ethereum Mainnet
+  - chain_id: 1
+    name: "ethereum"
+    layer: "L1"
+    dialect: "ethereum"
+    native_symbol: "ETH"
+    enabled: true
+    start_block: 0 # 0 = start from (latest - lookback_blocks) when no checkpoint exists
+    lookback_blocks: 5
+    sync:
+      poll_interval_ms: 6000
+      max_batch_blocks: 5
+      max_log_range: 10
+      min_log_range: 1
+      fetch_native_txs: true
+    finality:
+      mode: "finalized_tag" # finalized_tag | safe_tag | confirmations
+      confirmations: 64
+      max_reorg_depth: 64
+    rpc_endpoints:
+      - url: "https://ethereum-rpc.publicnode.com"
+        qps: 5
+        weight: 10
+      - url: "https://eth.drpc.org"
+        qps: 5
+        weight: 9
+      - url: "https://1rpc.io/eth"
+        qps: 3
+        weight: 6
+
+  # L1 #2: BNB Smart Chain
+  - chain_id: 56
+    name: "bsc"
+    layer: "L1"
+    dialect: "bsc"
+    native_symbol: "BNB"
+    enabled: true
+    start_block: 0
+    lookback_blocks: 10
+    sync:
+      poll_interval_ms: 3000
+      max_batch_blocks: 10
+      max_log_range: 20
+      min_log_range: 1
+      fetch_native_txs: true
+    finality:
+      mode: "confirmations"
+      confirmations: 20
+      max_reorg_depth: 64
+    rpc_endpoints:
+      - url: "https://bsc-rpc.publicnode.com"
+        qps: 5
+        weight: 10
+      - url: "https://bsc-dataseed.binance.org"
+        qps: 5
+        weight: 8
+      - url: "https://1rpc.io/bnb"
+        qps: 3
+        weight: 6
+      - url: "https://bsc-dataseed1.defibit.io"
+        qps: 3
+        weight: 5
+
+  # L2 #1: Arbitrum One
+  - chain_id: 42161
+    name: "arbitrum"
+    layer: "L2"
+    dialect: "arbitrum"
+    native_symbol: "ETH"
+    l1_chain_id: 1
+    enabled: true
+    start_block: 0
+    lookback_blocks: 40
+    sync:
+      poll_interval_ms: 1500
+      max_batch_blocks: 25
+      max_log_range: 100
+      min_log_range: 2
+      fetch_native_txs: true
+    finality:
+      mode: "confirmations"
+      confirmations: 64
+      max_reorg_depth: 128
+    rpc_endpoints:
+      - url: "https://arbitrum-one-rpc.publicnode.com"
+        qps: 6
+        weight: 10
+      - url: "https://arb1.arbitrum.io/rpc"
+        qps: 5
+        weight: 9
+      - url: "https://1rpc.io/arb"
+        qps: 3
+        weight: 6
+
+  # L2 #2: Base (OP Stack)
+  - chain_id: 8453
+    name: "base"
+    layer: "L2"
+    dialect: "opstack"
+    native_symbol: "ETH"
+    l1_chain_id: 1
+    enabled: true
+    start_block: 0
+    lookback_blocks: 15
+    sync:
+      poll_interval_ms: 2000
+      max_batch_blocks: 15
+      max_log_range: 50
+      min_log_range: 1
+      fetch_native_txs: true
+    finality:
+      mode: "safe_tag"
+      confirmations: 64
+      max_reorg_depth: 128
+    rpc_endpoints:
+      - url: "https://base-rpc.publicnode.com"
+        qps: 6
+        weight: 10
+      - url: "https://mainnet.base.org"
+        qps: 5
+        weight: 9
+      - url: "https://base.drpc.org"
+        qps: 5
+        weight: 8
+      - url: "https://1rpc.io/base"
+        qps: 3
+        weight: 6
