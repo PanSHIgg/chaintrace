@@ -3,6 +3,7 @@ package rpcpool
 import (
 	"context"
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -47,6 +48,80 @@ func TestPoolCircuitBreakerFailover(t *testing.T) {
 	}
 	if num != 16 {
 		t.Fatalf("expected block 16, got %d", num)
+	}
+}
+
+func TestGetBlockByNumberSupportsHashAndFullTransactions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params []any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		fullTxs, _ := req.Params[1].(bool)
+
+		var transactions any
+		if fullTxs {
+			transactions = []map[string]any{
+				{
+					"hash":             "0x3333",
+					"from":             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"to":               "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+					"value":            "0x2a",
+					"type":             "0x2",
+					"input":            "0xabcdef",
+					"transactionIndex": "0x0",
+				},
+			}
+		} else {
+			transactions = []string{"0x3333"}
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"result": map[string]any{
+				"number":       "0x64",
+				"hash":         "0x1111",
+				"parentHash":   "0x2222",
+				"timestamp":    "0x65",
+				"transactions": transactions,
+			},
+		})
+	}))
+	defer srv.Close()
+
+	pool, err := NewPool(config.ChainConfig{
+		ChainID: 1,
+		Name:    "test-eth",
+		Sync:    config.SyncConfig{MinLogRange: 1, MaxLogRange: 10},
+		RPCEndpoints: []config.RPCConfig{
+			{URL: srv.URL, QPS: 100, Weight: 10},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewPool failed: %v", err)
+	}
+
+	headerOnly, err := pool.GetBlockByNumber(context.Background(), 100, false)
+	if err != nil {
+		t.Fatalf("GetBlockByNumber header-only failed: %v", err)
+	}
+	if headerOnly.Header.Number != 100 || headerOnly.Header.Hash != "0x1111" {
+		t.Fatalf("unexpected header-only block: %+v", headerOnly.Header)
+	}
+	if len(headerOnly.Txs) != 0 {
+		t.Fatalf("expected no decoded transactions in header-only mode, got %d", len(headerOnly.Txs))
+	}
+
+	full, err := pool.GetBlockByNumber(context.Background(), 100, true)
+	if err != nil {
+		t.Fatalf("GetBlockByNumber full transactions failed: %v", err)
+	}
+	if len(full.Txs) != 1 {
+		t.Fatalf("expected one decoded transaction, got %d", len(full.Txs))
+	}
+	if full.Txs[0].Hash != "0x3333" || full.Txs[0].Value.Cmp(big.NewInt(42)) != 0 || full.Txs[0].Type != 2 {
+		t.Fatalf("unexpected decoded transaction: %+v", full.Txs[0])
 	}
 }
 
