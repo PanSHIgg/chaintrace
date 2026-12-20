@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
+import { AssetLogo } from "@/components/AssetLogo";
 import { CopyHash } from "@/components/CopyBadge";
 import { TopNav } from "@/components/TopNav";
 import {
@@ -13,11 +14,11 @@ import {
   deleteWatchedAddress,
   fetchAlerts,
   fetchWatchedAddresses,
-  formatWei,
   shortHash,
   timeAgo,
   upsertWatchedAddress,
 } from "@/lib/api";
+import { describeAsset } from "@/lib/entities";
 
 function riskBadgeClass(risk: string): string {
   switch (risk) {
@@ -246,7 +247,7 @@ function MonitorPageInner() {
                         </div>
                       </div>
                       <div className="mb-2">
-                        <CopyHash value={w.address} />
+                        <CopyHash value={w.address} chainId={w.chain_id || chainId} />
                       </div>
                       <div className="flex items-center gap-3 text-[11px]">
                         <button
@@ -297,6 +298,7 @@ function MonitorPageInner() {
                     <th className="px-4 py-2.5 font-medium">Chain</th>
                     <th className="px-4 py-2.5 font-medium">Dir</th>
                     <th className="px-4 py-2.5 font-medium">Matched / Counterparty</th>
+                    <th className="px-4 py-2.5 font-medium">Asset</th>
                     <th className="px-4 py-2.5 font-medium">Amount</th>
                     <th className="px-4 py-2.5 text-right font-medium">Tx / Age</th>
                   </tr>
@@ -304,13 +306,20 @@ function MonitorPageInner() {
                 <tbody className="divide-y divide-[#1c1c21]">
                   {alerts.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
+                      <td colSpan={7} className="px-4 py-10 text-center text-zinc-500">
                         No alerts yet.
                       </td>
                     </tr>
                   ) : (
                     alerts.map((a) => {
                       const cm = CHAIN_META[a.chain_id];
+                      const asset = describeAsset(
+                        a.chain_id,
+                        a.token_address,
+                        a.edge_type,
+                        a.amount_raw,
+                        cm?.symbol || "ETH"
+                      );
                       return (
                         <tr key={a.id} className="transition-colors hover:bg-[#18181d]">
                           <td className="px-4 py-2.5">
@@ -339,18 +348,23 @@ function MonitorPageInner() {
                           </td>
                           <td className="px-4 py-2.5">
                             <div className="flex flex-col gap-0.5">
-                              <CopyHash value={a.matched_address} />
+                              <CopyHash value={a.matched_address} chainId={a.chain_id} />
                               <span className="font-mono text-[10px] text-zinc-500">
-                                ↔ {shortHash(a.counterparty)}
+                                ↔ <CopyHash value={a.counterparty} chainId={a.chain_id} />
                               </span>
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 font-mono tabular-nums">
-                            <div className="text-zinc-200">
-                              {a.edge_type === "native"
-                                ? `${formatWei(a.amount_raw, 5)} ${cm?.symbol || "ETH"}`
-                                : a.amount_raw}
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <AssetLogo chainId={a.chain_id} edgeType={a.edge_type} entity={asset.entity} size={15} />
+                              <div>
+                                <div className="font-medium text-zinc-200">{asset.label}</div>
+                                <div className="text-[10px] text-zinc-500">{asset.action}</div>
+                              </div>
                             </div>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums">
+                            <div className="text-zinc-200">{asset.formattedAmount}</div>
                             <div className="text-[10px] uppercase text-zinc-500">
                               {a.edge_type}
                             </div>

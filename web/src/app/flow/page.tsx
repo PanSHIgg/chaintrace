@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
+import { AssetLogo } from "@/components/AssetLogo";
 import { CopyHash } from "@/components/CopyBadge";
 import { TopNav } from "@/components/TopNav";
 import {
@@ -14,9 +15,13 @@ import {
   WatchedAddress,
   fetchFlowTrace,
   fetchWatchedAddresses,
-  formatWei,
   shortHash,
 } from "@/lib/api";
+import { categoryColor, describeAsset, resolveEntity } from "@/lib/entities";
+
+function clipText(value: string, maxLength: number): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
 
 interface PositionedNode extends FlowGraphNode {
   x: number;
@@ -137,9 +142,9 @@ function FlowGraphSVG({
           const dst = nodeMap.get(ae.to);
           if (!src || !dst) return null;
           const highlighted = selectedAddr === ae.from || selectedAddr === ae.to;
-          const x1 = src.x + 74;
+          const x1 = src.x + 85;
           const y1 = src.y;
-          const x2 = dst.x - 74;
+          const x2 = dst.x - 85;
           const y2 = dst.y;
           const mx = (x1 + x2) / 2;
           const d = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
@@ -168,6 +173,7 @@ function FlowGraphSVG({
         })}
 
         {positioned.map((n) => {
+          const entity = resolveEntity(graph.chain_id, n.address, n.label);
           const isRoot = n.hop === 0;
           const isSelected = selectedAddr === n.address;
           const fill = isRoot ? "#18181b" : n.is_stop_node ? "#1c1917" : "#111114";
@@ -178,30 +184,41 @@ function FlowGraphSVG({
             : n.is_stop_node
             ? "#d97706"
             : "#27272a";
+          const iconColor = entity?.color || categoryColor(n.label?.category);
+          const primaryLabel = entity ? clipText(entity.shortName, 16) : shortHash(n.address, 6, 4);
+          const secondaryLabel = entity
+            ? `${shortHash(n.address, 6, 4)}${n.is_stop_node ? " · Stop" : ""}`
+            : isRoot
+            ? "Root · Hop 0"
+            : `Hop ${n.hop}`;
           return (
             <g
               key={n.address}
-              transform={`translate(${n.x - 74}, ${n.y - 17})`}
+              transform={`translate(${n.x - 85}, ${n.y - 17})`}
               onClick={() => onSelectNode(n.address)}
               className="cursor-pointer"
             >
               <rect
-                width={148}
+                width={170}
                 height={34}
                 rx={5}
                 fill={fill}
                 stroke={stroke}
                 strokeWidth={isSelected || isRoot ? 1.5 : 1}
               />
+              <circle cx={14} cy={17} r={7} fill={iconColor} />
+              <text x={14} y={20} textAnchor="middle" className="fill-white text-[6.5px] font-bold">
+                {(entity?.symbol || entity?.shortName || "0x").slice(0, 2).toUpperCase()}
+              </text>
               <text
-                x={9}
+                x={26}
                 y={14}
                 className="fill-zinc-100 font-mono text-[10.5px] font-medium"
               >
-                {shortHash(n.address, 6, 4)}
+                {primaryLabel}
               </text>
               <text
-                x={9}
+                x={26}
                 y={27}
                 className={
                   n.is_stop_node
@@ -211,11 +228,7 @@ function FlowGraphSVG({
                     : "fill-zinc-500 text-[9.5px]"
                 }
               >
-                {n.label?.entity_name
-                  ? `${n.label.entity_name.slice(0, 18)}${n.is_stop_node ? " · Stop" : ""}`
-                  : isRoot
-                  ? "Root · Hop 0"
-                  : `Hop ${n.hop}`}
+                {secondaryLabel}
               </text>
             </g>
           );
@@ -468,42 +481,53 @@ function FlowPageInner() {
                         </td>
                       </tr>
                     ) : (
-                      visibleEdges.map((e) => (
-                        <tr key={`${e.tx_hash}-${e.edge_index}`} className="hover:bg-[#18181d]">
-                          <td className="px-4 py-2 font-mono tabular-nums">
-                            <Link
-                              href={`/blocks/${e.block_number}?chain_id=${e.chain_id}`}
-                              className="text-zinc-400 hover:text-zinc-100"
-                            >
-                              #{e.block_number}
-                            </Link>
-                          </td>
-                          <td className="px-4 py-2 font-mono">
-                            <Link
-                              href={`/tx/${e.tx_hash}?chain_id=${e.chain_id}`}
-                              className="text-blue-400 hover:text-blue-300 hover:underline"
-                            >
-                              {shortHash(e.tx_hash, 10, 6)}
-                            </Link>
-                          </td>
-                          <td className="px-4 py-2">
-                            <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
-                              {e.edge_type}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2">
-                            <CopyHash value={e.from} />
-                          </td>
-                          <td className="px-4 py-2">
-                            <CopyHash value={e.to} />
-                          </td>
-                          <td className="px-4 py-2 text-right font-mono tabular-nums text-zinc-200">
-                            {e.edge_type === "native"
-                              ? `${formatWei(e.amount_raw, 6)} ${meta.symbol}`
-                              : e.amount_raw}
-                          </td>
-                        </tr>
-                      ))
+                      visibleEdges.map((e) => {
+                        const asset = describeAsset(
+                          e.chain_id,
+                          e.token,
+                          e.edge_type,
+                          e.amount_raw,
+                          CHAIN_META[e.chain_id]?.symbol || meta.symbol
+                        );
+                        return (
+                          <tr key={`${e.tx_hash}-${e.edge_index}`} className="hover:bg-[#18181d]">
+                            <td className="px-4 py-2 font-mono tabular-nums">
+                              <Link
+                                href={`/blocks/${e.block_number}?chain_id=${e.chain_id}`}
+                                className="text-zinc-400 hover:text-zinc-100"
+                              >
+                                #{e.block_number}
+                              </Link>
+                            </td>
+                            <td className="px-4 py-2 font-mono">
+                              <Link
+                                href={`/tx/${e.tx_hash}?chain_id=${e.chain_id}`}
+                                className="text-blue-400 hover:text-blue-300 hover:underline"
+                              >
+                                {shortHash(e.tx_hash, 10, 6)}
+                              </Link>
+                            </td>
+                            <td className="px-4 py-2">
+                              <div className="flex items-center gap-1.5">
+                                <AssetLogo chainId={e.chain_id} edgeType={e.edge_type} entity={asset.entity} size={15} />
+                                <div>
+                                  <div className="text-[11px] font-medium text-zinc-200">{asset.label}</div>
+                                  <div className="text-[10px] text-zinc-500">{asset.action}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-2">
+                              <CopyHash value={e.from} chainId={e.chain_id} />
+                            </td>
+                            <td className="px-4 py-2">
+                              <CopyHash value={e.to} chainId={e.chain_id} />
+                            </td>
+                            <td className="px-4 py-2 text-right font-mono tabular-nums text-zinc-200">
+                              {asset.formattedAmount} <span className="text-zinc-500">{asset.label}</span>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
