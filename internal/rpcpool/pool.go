@@ -347,11 +347,11 @@ func (p *Pool) BlockNumberByTag(ctx context.Context, tag string) (uint64, error)
 }
 
 type rpcBlock struct {
-	Number       string  `json:"number"`
-	Hash         string  `json:"hash"`
-	ParentHash   string  `json:"parentHash"`
-	Timestamp    string  `json:"timestamp"`
-	Transactions []rpcTx `json:"transactions"`
+	Number       string            `json:"number"`
+	Hash         string            `json:"hash"`
+	ParentHash   string            `json:"parentHash"`
+	Timestamp    string            `json:"timestamp"`
+	Transactions []json.RawMessage `json:"transactions"`
 }
 
 type rpcTx struct {
@@ -405,7 +405,11 @@ func (p *Pool) GetBlockByNumber(ctx context.Context, number uint64, fullTxs bool
 	}
 	if fullTxs && len(rb.Transactions) > 0 {
 		block.Txs = make([]model.RawTx, 0, len(rb.Transactions))
-		for _, tx := range rb.Transactions {
+		for _, rawTx := range rb.Transactions {
+			var tx rpcTx
+			if err := json.Unmarshal(rawTx, &tx); err != nil {
+				return nil, fmt.Errorf("unmarshal transaction in block %d: %w", num, err)
+			}
 			val := ParseHexBigInt(tx.Value)
 			txType, _ := ParseHexUint64(tx.Type)
 			txIdx, _ := ParseHexUint64(tx.TransactionIndex)
