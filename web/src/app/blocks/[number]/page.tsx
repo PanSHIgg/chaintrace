@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
 import { CopyHash } from "@/components/CopyBadge";
+import { MethodBadge } from "@/components/MethodBadge";
 import { TopNav } from "@/components/TopNav";
 import {
   CHAIN_META,
@@ -162,21 +163,13 @@ function BlockDetailInner() {
                             </Link>
                           </td>
                           <td className="px-4 py-2.5">
-                            {tx.method_selector ? (
-                              <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
-                                {tx.method_selector}
-                              </span>
-                            ) : (
-                              <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 text-[11px] text-zinc-400">
-                                Transfer
-                              </span>
-                            )}
+                            <MethodBadge selector={tx.method_selector} />
                           </td>
                           <td className="px-4 py-2.5">
-                            <CopyHash value={tx.from} label={block.labels?.[tx.from]} />
+                            <CopyHash value={tx.from} label={block.labels?.[tx.from]} chainId={chainId} />
                           </td>
                           <td className="px-4 py-2.5">
-                            <CopyHash value={tx.to} label={block.labels?.[tx.to]} />
+                            <CopyHash value={tx.to} label={block.labels?.[tx.to]} chainId={chainId} />
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono tabular-nums text-zinc-200">
                             {formatWei(tx.value_wei)}

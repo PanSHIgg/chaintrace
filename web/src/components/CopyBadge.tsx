@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import { AddressLabel, shortHash } from "@/lib/api";
+import { EntityLogo } from "@/components/EntityLogo";
+import { resolveEntity } from "@/lib/entities";
 
 export function CopyHash({
   value,
   full = false,
   label,
+  chainId,
 }: {
   value?: string;
   full?: boolean;
   label?: AddressLabel;
+  chainId?: number;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -25,11 +29,14 @@ export function CopyHash({
     setTimeout(() => setCopied(false), 1200);
   }
 
+  const entity = chainId !== undefined ? resolveEntity(chainId, value, label) : undefined;
+
   return (
-    <span className="inline-flex items-center gap-1.5">
-      {label && (
-        <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">
-          {label.entity_name}
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      {entity && <EntityLogo entity={entity} size={14} />}
+      {entity && (
+        <span className="max-w-[132px] truncate rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">
+          {entity.shortName}
         </span>
       )}
       <button

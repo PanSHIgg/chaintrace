@@ -5,6 +5,8 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
 import { CopyHash } from "@/components/CopyBadge";
+import { AssetLogo } from "@/components/AssetLogo";
+import { MethodBadge } from "@/components/MethodBadge";
 import { TopNav } from "@/components/TopNav";
 import {
   CHAIN_META,
@@ -16,6 +18,7 @@ import {
   shortHash,
   timeAgo,
 } from "@/lib/api";
+import { describeAsset } from "@/lib/entities";
 
 type Tab = "transfers" | "logs" | "input";
 
@@ -109,11 +112,7 @@ function TxDetailInner() {
                   <span className="rounded border border-[#242429] bg-[#09090b] px-2 py-0.5 font-mono">
                     {formatTxType(tx.tx_type)}
                   </span>
-                  {tx.method_selector && (
-                    <span className="rounded border border-[#242429] bg-[#09090b] px-2 py-0.5 font-mono text-zinc-200">
-                      {tx.method_selector}
-                    </span>
-                  )}
+                  {tx.method_selector && <MethodBadge selector={tx.method_selector} />}
                 </div>
               </div>
 
@@ -138,11 +137,11 @@ function TxDetailInner() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-zinc-500">From</span>
-                    <CopyHash value={tx.from} label={data.labels?.[tx.from]} />
+                    <CopyHash value={tx.from} label={data.labels?.[tx.from]} chainId={chainId} />
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-zinc-500">To</span>
-                    <CopyHash value={tx.to || tx.contract_address} label={data.labels?.[tx.to]} />
+                    <CopyHash value={tx.to || tx.contract_address} label={data.labels?.[tx.to]} chainId={chainId} />
                   </div>
                 </div>
 
@@ -227,33 +226,39 @@ function TxDetailInner() {
                           </td>
                         </tr>
                       ) : (
-                        data.transfers.map((tr) => (
-                          <tr key={`${tr.tx_hash}-${tr.edge_index}`} className="hover:bg-[#18181d]">
-                            <td className="px-4 py-2.5">
-                              <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
-                                {tr.edge_type}
-                              </span>
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <CopyHash value={tr.from} label={data.labels?.[tr.from]} />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <CopyHash value={tr.to} label={data.labels?.[tr.to]} />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {tr.token === "0x0000000000000000000000000000000000000000" ? (
-                                <span className="font-mono text-zinc-200">{data.native_symbol}</span>
-                              ) : (
-                                <CopyHash value={tr.token} />
-                              )}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-mono tabular-nums text-zinc-200">
-                              {tr.edge_type === "native"
-                                ? `${formatWei(tr.amount_raw, 8)} ${data.native_symbol}`
-                                : tr.amount_raw}
-                            </td>
-                          </tr>
-                        ))
+                        data.transfers.map((tr) => {
+                          const asset = describeAsset(
+                            chainId,
+                            tr.token,
+                            tr.edge_type,
+                            tr.amount_raw,
+                            data.native_symbol
+                          );
+                          return (
+                            <tr key={`${tr.tx_hash}-${tr.edge_index}`} className="hover:bg-[#18181d]">
+                              <td className="px-4 py-2.5">
+                                <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
+                                  {asset.action}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <CopyHash value={tr.from} label={data.labels?.[tr.from]} chainId={chainId} />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <CopyHash value={tr.to} label={data.labels?.[tr.to]} chainId={chainId} />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <AssetLogo chainId={chainId} edgeType={tr.edge_type} entity={asset.entity} size={15} />
+                                  <span className="font-mono text-zinc-200">{asset.label}</span>
+                                </div>
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-mono tabular-nums text-zinc-200">
+                                {asset.formattedAmount} <span className="text-zinc-500">{asset.label}</span>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -277,7 +282,7 @@ function TxDetailInner() {
                         <span className="rounded border border-[#242429] bg-[#09090b] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
                           Log #{lg.LogIndex}
                         </span>
-                        <CopyHash value={lg.Address} full />
+                        <CopyHash value={lg.Address} chainId={chainId} full />
                       </div>
                       <div className="space-y-1 font-mono">
                         {lg.Topics.map((tp, idx) => (
@@ -301,11 +306,7 @@ function TxDetailInner() {
               <div className="rounded-lg border border-[#242429] bg-[#111114] p-4 text-xs">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="text-zinc-400">Raw Calldata</span>
-                  {tx.method_selector && (
-                    <span className="rounded border border-[#242429] bg-[#09090b] px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                      {tx.method_selector}
-                    </span>
-                  )}
+                  {tx.method_selector && <MethodBadge selector={tx.method_selector} />}
                 </div>
                 <pre className="max-h-96 overflow-auto break-all whitespace-pre-wrap rounded-md border border-[#1c1c21] bg-[#09090b] p-3 font-mono text-[11px] text-zinc-300">
                   {tx.input || "0x"}

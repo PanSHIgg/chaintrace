@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
 import { CHAIN_META } from "@/lib/api";
 
@@ -18,6 +18,18 @@ export function TopNav({
   const router = useRouter();
   const pathname = usePathname();
   const [query, setQuery] = useState("");
+  const [chainMenuOpen, setChainMenuOpen] = useState(false);
+  const chainMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!chainMenuRef.current?.contains(event.target as Node)) {
+        setChainMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, []);
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
@@ -47,6 +59,11 @@ export function TopNav({
     } else {
       router.push(`/?chain_id=${id}`);
     }
+  }
+
+  function selectChain(id: number) {
+    setChainMenuOpen(false);
+    switchChain(id);
   }
 
   const navTabs = [
@@ -104,27 +121,60 @@ export function TopNav({
           {/* Divider */}
           <div className="hidden h-4 w-px bg-[#242429] sm:block" />
 
-          {/* Chain Switcher with Real SVG Logos */}
-          <div className="flex items-center gap-0.5 rounded-md border border-[#242429] bg-[#111114] p-0.5">
-            {CHAIN_ORDER.map((id) => {
-              const meta = CHAIN_META[id];
-              const active = id === chainId;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => switchChain(id)}
-                  className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-zinc-800 text-zinc-100"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <ChainLogo chainId={id} size={14} />
-                  <span>{meta.label}</span>
-                </button>
-              );
-            })}
+          {/* Chain Switcher Dropdown */}
+          <div ref={chainMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setChainMenuOpen((open) => !open)}
+              aria-haspopup="listbox"
+              aria-expanded={chainMenuOpen}
+              className="flex items-center gap-2 rounded-md border border-[#242429] bg-[#111114] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-900"
+            >
+              <ChainLogo chainId={chainId} size={15} />
+              <span>{CHAIN_META[chainId]?.label || `Chain #${chainId}`}</span>
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 12 12"
+                fill="none"
+                className={`text-zinc-500 transition-transform ${chainMenuOpen ? "rotate-180" : ""}`}
+              >
+                <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            {chainMenuOpen && (
+              <div
+                role="listbox"
+                className="absolute left-0 top-full z-40 mt-1.5 w-48 overflow-hidden rounded-lg border border-[#242429] bg-[#111114] py-1 shadow-xl shadow-black/40"
+              >
+                {CHAIN_ORDER.map((id) => {
+                  const meta = CHAIN_META[id];
+                  const active = id === chainId;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => selectChain(id)}
+                      className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors ${
+                        active ? "bg-zinc-800 text-zinc-100" : "text-zinc-300 hover:bg-zinc-900"
+                      }`}
+                    >
+                      <ChainLogo chainId={id} size={17} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{meta.label}</span>
+                        <span className="block font-mono text-[10px] text-zinc-500">
+                          #{id} · {meta.layer}
+                        </span>
+                      </span>
+                      {active && <span className="text-emerald-400">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
